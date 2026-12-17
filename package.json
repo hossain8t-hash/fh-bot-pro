@@ -1,0 +1,10 @@
+{
+  "name": "fh-bot-pro-tv-live",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FH BOT PRO TradingView chart with server-side Forex candle feed",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "express": "^4.21.2" },
+  "engines": { "node": ">=18" }
+}
