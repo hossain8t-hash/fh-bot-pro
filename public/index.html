@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#071426">
+<title>FH BOT PRO | TV LIVE</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#071426;color:#edf6ff;font:15px system-ui,"Noto Sans Bengali",sans-serif}
+main{max-width:980px;margin:auto;padding:14px}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.brand{font-size:25px;font-weight:900;color:#25c6ed}
+.sub,.muted,.note{color:#9bb0c9;font-size:12px}
+.pill{border:1px solid #27617a;color:#8deaff;padding:6px 10px;border-radius:30px;font-size:11px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+.card{background:#10243b;border:1px solid #29445f;border-radius:15px;padding:14px}
+.wide{grid-column:1/-1}
+label{display:block;color:#9bb0c9;font-size:12px;margin-bottom:6px}
+select,button{width:100%;padding:11px;border-radius:10px;border:1px solid #31516f;background:#08182b;color:#eef6ff;font:inherit}
+button{background:#21c5ed;color:#061522;font-weight:800;border:0;cursor:pointer}
+.row{display:flex;gap:9px}
+.row>*{flex:1}
+#chart{height:390px;overflow:hidden;border-radius:10px;background:#08182b}
+.signal{font-size:32px;font-weight:900}
+.green{color:#19c784}
+.red{color:#ff6879}
+.cyan{color:#25c6ed}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.metric{background:#091a2d;padding:10px;border-radius:10px}
+.metric b{display:block;font-size:16px;margin-top:4px}
+.note{line-height:1.6}
+.status{display:inline-block;padding:4px 9px;border-radius:20px;background:#203b59;font-size:11px}
+@media(max-width:560px){
+.grid{grid-template-columns:1fr}
+.wide{grid-column:auto}
+#chart{height:340px}
+.head{align-items:flex-start}
+.metrics{grid-template-columns:repeat(3,1fr)}
+}
+</style>
+</head>
+<body>
+<main>
+<header class="head">
+<div>
+<div class="brand">FH BOT PRO</div>
+<div class="sub">TRADINGVIEW + LIVE FOREX DATA</div>
+</div>
+<span class="pill">ANDROID WEB APP</span>
+</header>
+
+<section class="grid">
+<div class="card">
+<label>MARKET</label>
+<select id="market">
+<option value="regular">Regular Forex</option>
+<option value="otc">OTC (not supported by this feed)</option>
+</select>
+</div>
+
+<div class="card">
+<label>TIMEFRAME</label>
+<select id="interval">
+<option value="1min">1 Minute</option>
+<option value="5min">5 Minutes</option>
+<option value="15min">15 Minutes</option>
+</select>
+</div>
+
+<div class="card">
+<label>FOREX ASSET</label>
+<select id="symbol">
+<option>EUR/USD</option>
+<option>GBP/USD</option>
+<option>USD/JPY</option>
+<option>AUD/USD</option>
+<option>USD/CAD</option>
+<option>NZD/USD</option>
+<option>EUR/JPY</option>
+<option>GBP/JPY</option>
+<option>USD/CHF</option>
+<option>XAU/USD</option>
+</select>
+</div>
+
+<div class="card">
+<label>LIVE CONNECTION</label>
+<div class="row">
+<button id="connect">CONNECT</button>
+<button id="stop" style="background:#29445f;color:#fff">STOP</button>
+</div>
+<div style="margin-top:9px">
+<span id="status" class="status">NOT CONNECTED</span>
+</div>
+</div>
+
+<div class="card wide">
+<label>TRADINGVIEW LIVE CHART</label>
+<div id="chart"></div>
+<div class="note">
+চার্ট TradingView Widget থেকে আসে। চার্টের symbol ও timeframe নির্বাচন অনুযায়ী বদলাবে। প্রদর্শিত quote-এর availability/delay TradingView ও data provider-এর শর্তের ওপর নির্ভর করে।
+</div>
+</div>
+
+<div class="card wide">
+<label>FH BOT PRO ANALYSIS</label>
+<div id="signal" class="signal cyan">WAITING</div>
+<div id="reason" class="muted">Connect চাপুন।</div>
+
+<div class="metrics">
+<div class="metric">
+<label>LAST PRICE</label>
+<b id="price">--</b>
+</div>
+<div class="metric">
+<label>RSI (14)</label>
+<b id="rsi">--</b>
+</div>
+<div class="metric">
+<label>EMA 9 / 21</label>
+<b id="ema">--</b>
+</div>
+</div>
+
+<div class="note" style="margin-top:10px">
+Signal score কোনো win probability নয়। এটি candle data-ভিত্তিক indicator agreement score। CALL/PUT নিশ্চিত ফল নয়।
+</div>
+</div>
+
+<div class="card wide">
+<label>DATA STATUS</label>
+<div id="updated" class="note">Not updated</div>
+<div id="error" class="note" style="color:#ffb4bd"></div>
+</div>
+
+<div class="card wide note">
+<b>OTC সতর্কতা:</b>
+এই সেটআপ Regular Forex/XAU data ব্যবহার করে। Quotex OTC-এর আলাদা verified feed নেই, তাই OTC নির্বাচন করলে signal বন্ধ থাকবে। Quotex auto-trading বা broker connection নেই।
+</div>
+</section>
+</main>
+
+<script>
+let timer=null,busy=false;
+const $=id=>document.getElementById(id);
+
+function tvSymbol(){
+return $('symbol').value==='XAU/USD'
+?'OANDA:XAUUSD'
+:'FX:'+ $('symbol').value.replace('/','');
+}
+
+function loadChart(){
+const s=tvSymbol();
+const iv=$('interval').value==='1min'?'1':
+$('interval').value==='5min'?'5':'15';
+
+$('chart').innerHTML='';
+
+const wrap=document.createElement('div');
+wrap.className='tradingview-widget-container';
+wrap.style.height='100%';
+
+const inner=document.createElement('div');
+inner.className='tradingview-widget-container__widget';
+inner.style.height='100%';
+wrap.appendChild(inner);
+
+const script=document.createElement('script');
+script.type='text/javascript';
+script.async=true;
+script.src='https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
+
+script.text=JSON.stringify({
+autosize:true,
+symbol:s,
+interval:iv,
+timezone:'Asia/Dhaka',
+theme:'dark',
+style:'1',
+locale:'en',
+allow_symbol_change:true,
+calendar:false,
+hide_side_toolbar:false,
+withdateranges:true,
+save_image:false,
+studies:['MASimple@tv-basicstudies','RSI@tv-basicstudies']
+});
+
+wrap.appendChild(script);
+$('chart').appendChild(wrap);
+}
+
+function ema(a,p){
+let k=2/(p+1);
+let v=a.slice(0,p).reduce((x,y)=>x+y,0)/p;
+for(let i=p;i<a.length;i++){
+v=a[i]*k+v*(1-k);
+}
+return v;
+}
+
+function rsi(a,p=14){
+if(a.length<=p)return null;
+let g=0,l=0;
+for(let i=a.length-p;i<a.length;i++){
+let d=a[i]-a[i-1];
+if(d>0)g+=d;
+else l-=d;
+}
+return l===0?100:100-100/(1+g/l);
+}
+
+async function update(){
+if(busy)return;
+busy=true;
+
+try{
+if($('market').value==='otc'){
+throw new Error('এই data provider OTC feed দেয় না। Regular Forex নির্বাচন করুন।');
+}
+
+$('error').textContent='';
+
+const url='/api/candles?symbol='+
+encodeURIComponent($('symbol').value)+
+'&interval='+$('interval').value;
+
+const r=await fetch(url,{cache:'no-store'});
+const j=await r.json();
+
+if(!r.ok)throw new Error(j.error||'API request failed');
+
+const c=j.candles;
+
+if(!Array.isArray(c)||c.length<22){
+throw new Error('কমপক্ষে ২২টি candle পাওয়া যায়নি');
+}
+
+const a=c.map(x=>x.close);
+const e9=ema(a,9);
+const e21=ema(a,21);
+const rv=rsi(a);
+const last=c[c.length-1];
+const prev=c[c.length-2];
+
+let bull=0,bear=0,why=[];
+
+if(e9>e21){
+bull++;
+why.push('EMA9 > EMA21');
+}else{
+bear++;
+why.push('EMA9 < EMA21');
+}
+
+if(last.close>e9){
+bull++;
+why.push('Price above EMA9');
+}else{
+bear++;
+why.push('Price below EMA9');
+}
+
+if(rv>=50&&rv<70)bull++;
+else if(rv<=50&&rv>30)bear++;
+
+why.push('RSI '+rv.toFixed(1));
+
+if(last.close>last.open&&prev.close>prev.open)bull++;
+else if(last.close<last.open&&prev.close<prev.open)bear++;
+
+let sig='NO TRADE',cl='cyan';
+
+if(bull>=3&&bull>bear&&rv<70){
+sig='CALL ↑';
+cl='green';
+}else if(bear>=3&&bear>bull&&rv>30){
+sig='PUT ↓';
+cl='red';
+}
+
+$('signal').textContent=sig;
+$('signal').className='signal '+cl;
+
+$('reason').textContent=
+sig==='NO TRADE'
+?'Indicators mixed. Wait for confirmation.'
+:why.join(' · ');
+
+$('price').textContent=last.close;
+$('rsi').textContent=rv.toFixed(1);
+$('ema').textContent=e9.toPrecision(6)+' / '+e21.toPrecision(6);
+
+$('status').textContent='CONNECTED';
+
+$('updated').textContent=
+'Provider: '+j.provider+
+' · '+j.symbol+
+' · '+j.interval+
+' · '+new Date(j.updatedAt).toLocaleString();
+
+}catch(e){
+$('status').textContent='DATA ERROR';
+$('error').textContent=e.message;
+$('signal').textContent='NO LIVE SIGNAL';
+$('signal').className='signal cyan';
+}finally{
+busy=false;
+}
+}
+
+$('connect').onclick=()=>{
+if($('market').value==='otc'){
+update();
+return;
+}
+if(timer)clearInterval(timer);
+loadChart();
+update();
+timer=setInterval(update,60000);
+};
+
+$('stop').onclick=()=>{
+if(timer)clearInterval(timer);
+timer=null;
+$('status').textContent='STOPPED';
+};
+
+$('symbol').onchange=()=>{
+loadChart();
+if(timer)update();
+};
+
+$('interval').onchange=()=>{
+loadChart();
+if(timer)update();
+};
+
+$('market').onchange=()=>{
+if($('market').value==='otc'){
+if(timer)clearInterval(timer);
+timer=null;
+$('signal').textContent='OTC NOT AVAILABLE';
+$('reason').textContent='OTC-এর verified live data feed যুক্ত করা হয়নি।';
+}
+};
+
+loadChart();
+</script>
+</body>
+</html>
